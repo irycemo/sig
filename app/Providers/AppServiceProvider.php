@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Capa;
+use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Database\Eloquent\Model;
 use App\Models\Feature;
 use App\Models\User;
 use App\Policies\CapaPolicy;
@@ -36,5 +40,34 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request): Limit {
             return Limit::perMinute(120)->by($request->ip());
         });
+
+        Model::shouldBeStrict();
+
+        if(app()->isProduction()){
+
+            URL::forceScheme('https');
+
+            Livewire::setScriptRoute(function ($handle) {
+                return Route::get('/sig/public/vendor/livewire/livewire.js', $handle);
+            });
+
+            Livewire::setUpdateRoute(function ($handle) {
+                return Route::post('/sig/livewire/update', $handle)->name('custom_update');
+            });
+
+        }
+
+        if(app()->environment('staging')){
+
+            Livewire::setScriptRoute(function ($handle) {
+                return Route::get('/sig/public/vendor/livewire/livewire.js', $handle);
+            });
+
+            Livewire::setUpdateRoute(function ($handle) {
+                return Route::post('/sig/livewire/update', $handle)->name('custom_update');
+            });
+
+        }
+
     }
 }
