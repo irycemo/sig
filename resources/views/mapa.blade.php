@@ -6,7 +6,12 @@
     <title>SIG Michoacán · Sistema de Información Geográfica</title>
     @vite(['resources/css/app.css', 'resources/js/mapa.js'])
 </head>
-<body class="font-sans antialiased">
+<body
+    class="font-sans antialiased"
+    data-api-capas-url="{{ route('capas.index') }}"
+    data-api-identify-url="{{ route('features.identify') }}"
+    data-api-search-url="{{ route('search.index') }}"
+>
 
     <div class="relative h-screen w-screen overflow-hidden">
 

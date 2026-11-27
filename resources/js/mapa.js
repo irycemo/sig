@@ -9,6 +9,16 @@ const ELEMENTOS_POR_VISTA = 5000;
 const PADDING_VISTA = 0.2;
 const ESPERA_VISTA = 350;
 
+function apiUrl(endpoint) {
+    const url = document.body.dataset[`api${endpoint}Url`];
+
+    if (!url) {
+        throw new Error(`No está configurada la URL de la API: ${endpoint}`);
+    }
+
+    return new URL(url, window.location.href);
+}
+
 const BASEMAPS = {
     osm: {
         nombre: 'OpenStreetMap',
@@ -97,7 +107,7 @@ async function cargarCapas() {
     const estado = document.getElementById('estado-carga');
 
     try {
-        const res = await fetch('/api/capas', { headers: { Accept: 'application/json' } });
+        const res = await fetch(apiUrl('Capas'), { headers: { Accept: 'application/json' } });
 
         if (!res.ok) {
             throw new Error('HTTP ' + res.status);
@@ -117,7 +127,7 @@ async function cargarCapas() {
 
         estado.classList.add('hidden');
     } catch {
-        estado.innerHTML = '<span class="text-red-600">No se pudieron cargar las capas. Verifica que la base de datos esté poblada.</span>';
+        estado.innerHTML = '<span class="text-red-600">No se pudieron cargar las capas. Intenta recargar la página o contacta al administrador.</span>';
     }
 }
 
@@ -440,7 +450,7 @@ async function enviarIdentify(lat, lon) {
     coords.textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 
     try {
-        const res = await fetch('/api/identify', {
+        const res = await fetch(apiUrl('Identify'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ lat, lon, zoom: mapa.getZoom(), layers: capasSeleccionadas }),
@@ -555,7 +565,10 @@ function buscar(evento) {
     clearTimeout(temporizadorBusqueda);
     temporizadorBusqueda = setTimeout(async () => {
         try {
-            const res = await fetch('/api/search?q=' + encodeURIComponent(q), {
+            const url = apiUrl('Search');
+            url.searchParams.set('q', q);
+
+            const res = await fetch(url, {
                 headers: { Accept: 'application/json' },
             });
 
