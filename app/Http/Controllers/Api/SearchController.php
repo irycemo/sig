@@ -21,17 +21,24 @@ class SearchController extends Controller
 
         $q = trim($validated['q']);
 
+        // ST_Centroid no está implementado para SRIDs geográficos (4326),
+        // así que la geometría se relabela a SRID 0 solo para el cálculo:
+        // las coordenadas lon/lat no cambian. MariaDB no tiene setter
+        // ST_SRID(g, srid), de modo que el relabel se hace reconstruyendo
+        // desde el WKB, que no lleva SRID.
+        // Además ST_Centroid de un POINT devuelve NULL, así que para esos
+        // casos se usan directamente ST_X/ST_Y.
+        $geometriaPlana = 'ST_GeomFromWKB(ST_AsWKB(features.geometry), 0)';
+
         $features = Feature::query()
             ->select(
                 'features.id',
                 'features.nombre',
                 'features.capa_id',
-                // ST_Centroid no está implementado para SRIDs geográficos
-                // (4326), así que se relabela la geometría a SRID 0 solo
-                // para el cálculo: las coordenadas lon/lat no cambian.
-                DB::raw('ST_X(ST_Centroid(ST_SRID(features.geometry, 0))) AS lon'),
-                DB::raw('ST_Y(ST_Centroid(ST_SRID(features.geometry, 0))) AS lat'),
+                DB::raw("COALESCE(ST_X(ST_Centroid($geometriaPlana)), ST_X($geometriaPlana)) AS lon"),
+                DB::raw("COALESCE(ST_Y(ST_Centroid($geometriaPlana)), ST_Y($geometriaPlana)) AS lat"),
             )
+            ->with('capa:id,slug,nombre,color,tipo')
             ->where('features.nombre', 'like', "%{$q}%")
             ->orderBy('features.nombre')
             ->limit(20)

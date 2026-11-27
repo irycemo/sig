@@ -40,7 +40,10 @@ class Feature extends Model
      *
      * Se fuerza el SRID 4326 (WGS84) para que las geometrías guardadas
      * siempre compartan sistema de referencia, requisito de ST_Intersects,
-     * ST_DWithin, etc.
+     * ST_Distance, etc.
+     *
+     * MariaDB recibe el SRID como tercer argumento de ST_GeomFromGeoJSON
+     * porque no existe un setter ST_SRID(g, srid).
      */
     public function setGeometryAttribute(mixed $value): void
     {
@@ -48,7 +51,7 @@ class Feature extends Model
 
             $quoted = DB::connection()->getPdo()->quote($value);
 
-            $this->attributes['geometry'] = new Expression("ST_SRID(ST_GeomFromGeoJSON($quoted), 4326)");
+            $this->attributes['geometry'] = new Expression("ST_GeomFromGeoJSON($quoted, 1, 4326)");
 
             return;
 
@@ -60,6 +63,9 @@ class Feature extends Model
     /**
      * Devuelve la columna de geometría serializada como GeoJSON
      * bajo el atributo `geojson`, sin traer el binario WKB.
+     *
+     * Se limitan los decimales a 6 (~11 cm), suficiente para el mapa:
+     * el GeoJSON por defecto arrastra 15 decimales y engorda la respuesta.
      */
     public function scopeConGeometry(Builder $query): Builder
     {
@@ -70,7 +76,7 @@ class Feature extends Model
             'features.atributos',
             'features.created_at',
             'features.updated_at',
-            DB::raw('ST_AsGeoJSON(features.geometry) AS geojson'),
+            DB::raw('ST_AsGeoJSON(features.geometry, 6) AS geojson'),
         );
     }
 

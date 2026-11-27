@@ -45,6 +45,32 @@ class FeatureControllerTest extends TestCase
         $this->assertModelExists($mas);
     }
 
+    public function test_pagina_las_features_con_limit_y_offset(): void
+    {
+        $capa = Capa::factory()->create(['slug' => 'puntos', 'tipo' => 'punto']);
+
+        foreach (range(1, 3) as $numero) {
+            Feature::factory()->for($capa)->create([
+                'nombre' => "Punto {$numero}",
+                'geometry' => $this->puntoEn(-101.2 - $numero, 19.7),
+            ]);
+        }
+
+        $this->getJson("/api/capas/{$capa->slug}/features?limit=2&offset=2")
+            ->assertOk()
+            ->assertJsonCount(1, 'features')
+            ->assertJsonPath('features.0.properties.nombre', 'Punto 3');
+    }
+
+    public function test_rechaza_un_offset_negativo_con_422(): void
+    {
+        Capa::factory()->create(['slug' => 'puntos', 'tipo' => 'punto']);
+
+        $this->getJson('/api/capas/puntos/features?offset=-1')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('offset');
+    }
+
     public function test_recorta_las_features_por_bbox(): void
     {
         $capa = Capa::factory()->create(['slug' => 'puntos', 'tipo' => 'punto']);
@@ -137,6 +163,48 @@ class FeatureControllerTest extends TestCase
             ->assertJsonCount(2, 'features')
             ->assertJsonPath('features.0.properties.nombre', 'Morelia')
             ->assertJsonPath('features.1.properties.nombre', 'Municipio de Morelia');
+    }
+
+    public function test_identify_devuelve_solo_features_de_las_capas_seleccionadas(): void
+    {
+        $capaSeleccionada = Capa::factory()->create(['slug' => 'cabeceras', 'tipo' => 'punto']);
+        $capaNoSeleccionada = Capa::factory()->create(['slug' => 'localidades', 'tipo' => 'punto']);
+
+        Feature::factory()->for($capaSeleccionada)->create([
+            'nombre' => 'Morelia',
+            'geometry' => $this->puntoEn(-101.2, 19.7),
+        ]);
+        Feature::factory()->for($capaNoSeleccionada)->create([
+            'nombre' => 'Localidad cercana',
+            'geometry' => $this->puntoEn(-101.2, 19.7),
+        ]);
+
+        $this->postJson('/api/identify', [
+            'lon' => -101.2,
+            'lat' => 19.7,
+            'layers' => ['cabeceras'],
+        ])
+            ->assertOk()
+            ->assertJsonCount(1, 'features')
+            ->assertJsonPath('features.0.properties.capa', 'cabeceras')
+            ->assertJsonPath('features.0.properties.nombre', 'Morelia');
+    }
+
+    public function test_identify_no_devuelve_features_si_no_hay_capas_seleccionadas(): void
+    {
+        $capa = Capa::factory()->create(['slug' => 'cabeceras', 'tipo' => 'punto']);
+        Feature::factory()->for($capa)->create([
+            'nombre' => 'Morelia',
+            'geometry' => $this->puntoEn(-101.2, 19.7),
+        ]);
+
+        $this->postJson('/api/identify', [
+            'lon' => -101.2,
+            'lat' => 19.7,
+            'layers' => [],
+        ])
+            ->assertOk()
+            ->assertJsonCount(0, 'features');
     }
 
     public function test_identify_devuelve_lista_vacia_cuando_el_punto_no_cae_en_nada(): void

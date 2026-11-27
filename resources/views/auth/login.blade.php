@@ -2,6 +2,12 @@
     <!-- Session Status -->
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
+    <div class="text-center">
+
+        <span class="block font-medium text-gray-700 dark:text-gray-300">SIG</span>
+
+    </div>
+
     <form method="POST" action="{{ route('login') }}">
         @csrf
 

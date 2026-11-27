@@ -7,17 +7,41 @@
     @vite(['resources/css/app.css', 'resources/js/mapa.js'])
 </head>
 <body class="font-sans antialiased">
+
     <div class="relative h-screen w-screen overflow-hidden">
+
+        <header class="absolute inset-x-0 top-0 z-[1000] grid h-20 grid-cols-3 items-center border-b border-slate-200/80 bg-white/95 px-3 shadow-sm backdrop-blur sm:px-6">
+
+            <a href="{{ route('mapa') }}" class="">
+                <img class="h-16" src="{{ asset('storage/img/logo2.png') }}" alt="Logo">
+            </a>
+
+            <div class="min-w-0 justify-self-center text-center">
+                <h1 class="truncate text-sm font-bold tracking-tight text-slate-900 sm:text-lg">SIG Michoacán</h1>
+                <p class="hidden text-xs text-slate-500 md:block">Sistema de Información Geográfica del Estado de Michoacán</p>
+            </div>
+
+            <div class="justify-self-end">
+                @guest
+                    <a href="{{ route('login') }}" class="inline-flex items-center rounded-lg bg-blue-700 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:px-4 sm:text-sm">
+                        Iniciar sesión
+                    </a>
+                @else
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:px-4 sm:text-sm">
+                            Cerrar sesión
+                        </button>
+                    </form>
+                @endguest
+            </div>
+        </header>
+
         <!-- Mapa -->
         <div id="map" class="absolute inset-0 z-0 bg-slate-200"></div>
 
         <!-- Panel izquierdo: capas + buscador -->
-        <aside class="absolute left-4 top-4 z-[1000] flex max-h-[calc(100vh-2rem)] w-80 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl backdrop-blur">
-            <header class="border-b border-slate-100 px-4 py-3">
-                <h1 class="text-base font-semibold tracking-tight text-slate-900">SIG Michoacán</h1>
-                <p class="text-xs text-slate-500">Sistema de Información Geográfica del Estado de Michoacán</p>
-            </header>
-
+        <aside class="absolute left-4 top-24 z-[1000] flex max-h-[calc(100vh-7rem)] w-80 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl backdrop-blur">
             <!-- Buscador -->
             <div class="px-4 py-3">
                 <form id="form-busqueda" autocomplete="off">
@@ -53,13 +77,6 @@
                 </p>
             </footer>
         </aside>
-
-        <!-- Selector de base de mapa -->
-        <div class="absolute right-4 top-4 z-[1000] flex flex-col gap-1 rounded-xl border border-slate-200/80 bg-slate-100/90 p-1 shadow-lg backdrop-blur">
-            <button type="button" data-basemap="osm" class="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-900 shadow-md">OpenStreetMap</button>
-            <button type="button" data-basemap="claro" class="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800">Claro</button>
-            <button type="button" data-basemap="oscuro" class="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800">Oscuro</button>
-        </div>
 
         <!-- Panel de información (identify) -->
         <aside id="panel-info" class="absolute bottom-4 right-4 z-[1000] hidden flex max-h-[calc(100vh-6rem)] w-[24rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl backdrop-blur">

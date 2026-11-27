@@ -38,7 +38,7 @@
                 <div class="flex items-center justify-between border-b border-gray-100 px-5 py-3">
                     <h3 class="text-sm font-semibold text-gray-700">Capas del sistema</h3>
                     <div class="flex gap-2">
-                        <a href="{{ route('admin.capas.index') }}" class="text-sm font-medium text-blue-600 hover:text-blue-800">Administrar</a>
+                        <a href="{{ route('admin.livewire.capas') }}" class="text-sm font-medium text-blue-600 hover:text-blue-800">Administrar con Livewire</a>
                         <a href="{{ route('admin.capas.create') }}" class="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">Nueva capa</a>
                     </div>
                 </div>

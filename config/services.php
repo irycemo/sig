@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'arcgis' => [
+        'token' => env('ARCGIS_TOKEN'),
+    ],
+
 ];

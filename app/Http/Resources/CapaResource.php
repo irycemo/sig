@@ -26,6 +26,8 @@ class CapaResource extends JsonResource
             'descripcion' => $this->descripcion,
             'orden' => $this->orden,
             'visible_por_defecto' => $this->visible_por_defecto,
+            'carga_por_viewport' => $this->carga_por_viewport,
+            'zoom_minimo' => $this->zoom_minimo,
             'total_features' => $this->features_count ?? 0,
             'features_url' => url("/api/capas/{$this->slug}/features"),
         ];

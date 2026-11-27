@@ -4,6 +4,10 @@ import 'leaflet/dist/leaflet.css';
 const CENTRO_MICH = [19.2, -101.9];
 const ZOOM_INICIAL = 8;
 const ZOOM_RESULTADO = 13;
+const ELEMENTOS_POR_PAGINA = 5000;
+const ELEMENTOS_POR_VISTA = 5000;
+const PADDING_VISTA = 0.2;
+const ESPERA_VISTA = 350;
 
 const BASEMAPS = {
     osm: {
@@ -26,14 +30,14 @@ const BASEMAPS = {
     },
 };
 
-const mapa = L.map('map', { zoomControl: false }).setView(CENTRO_MICH, ZOOM_INICIAL);
+const mapa = L.map('map', { zoomControl: false, preferCanvas: true }).setView(CENTRO_MICH, ZOOM_INICIAL);
 L.control.zoom({ position: 'bottomright' }).addTo(mapa);
 L.control.scale({ position: 'bottomleft', imperial: false }).addTo(mapa);
 
 let basemapActual = crearBasemap('osm');
 
 /**
- * @type {Record<string, { meta: object, layer: L.Layer | null, cargando: boolean }>}
+ * @type {Record<string, { meta: object, layer: L.GeoJSON | null, cargando: boolean, activa: boolean, bboxCargado: string | null, reintentar?: boolean }>}
  */
 const capas = {};
 
@@ -103,7 +107,7 @@ async function cargarCapas() {
         data.sort((a, b) => a.orden - b.orden);
 
         data.forEach((meta) => {
-            capas[meta.slug] = { meta, layer: null, cargando: false };
+            capas[meta.slug] = { meta, layer: null, cargando: false, activa: false, bboxCargado: null };
             agregarItemLista(meta);
 
             if (meta.visible_por_defecto) {
@@ -140,7 +144,8 @@ function agregarItemLista(meta) {
     nombre.textContent = meta.nombre;
     const detalle = document.createElement('p');
     detalle.className = 'text-[10px] uppercase tracking-wide text-slate-400';
-    detalle.textContent = `${meta.tipo} · ${meta.total_features} element${meta.total_features === 1 ? 'o' : 'os'}`;
+    detalle.textContent = `${meta.tipo} · ${meta.total_features} element${meta.total_features === 1 ? 'o' : 'os'}`
+        + (esCapaPorViewport(meta) ? ` · desde zoom ${zoomMinimo(meta)}` : '');
     texto.append(nombre, detalle);
 
     const spin = document.createElement('span');
@@ -158,8 +163,165 @@ function agregarItemLista(meta) {
     lista.appendChild(li);
 }
 
+/**
+ * Descarga la capa completa paginando: el API devuelve como máximo 5 000
+ * elementos por petición, así que se piden páginas hasta agotar la capa.
+ */
+async function descargarGeojson(meta) {
+    const features = [];
+    let offset = 0;
+    let pagina = { features: [] };
+
+    do {
+        const url = new URL(meta.features_url, window.location.origin);
+        url.searchParams.set('limit', String(ELEMENTOS_POR_PAGINA));
+        url.searchParams.set('offset', String(offset));
+
+        const res = await fetch(url, { headers: { Accept: 'application/geo+json' } });
+
+        if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+        }
+
+        pagina = await res.json();
+        features.push(...pagina.features);
+        offset += pagina.features.length;
+    } while (pagina.features.length === ELEMENTOS_POR_PAGINA);
+
+    return { ...pagina, features };
+}
+
+function esCapaPorViewport(meta) {
+    return Boolean(meta.carga_por_viewport);
+}
+
+function zoomMinimo(meta) {
+    return Number(meta.zoom_minimo ?? 0);
+}
+
+function crearCapaGeojson(meta) {
+    return L.geoJSON(null, {
+        style: () => estiloCapa(meta),
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, estiloCapa(meta)),
+        onEachFeature: (feature, lyr) => {
+            lyr.on('click', (e) => {
+                L.DomEvent.stopPropagation(e);
+                resaltar(lyr, meta);
+                enviarIdentify(e.latlng.lat, e.latlng.lng);
+            });
+        },
+    });
+}
+
+/**
+ * Capas pesadas: sólo se piden los elementos que caen en la vista actual y
+ * a partir de un zoom mínimo, para no descargar cientos de miles de
+ * geometrías al abrir el mapa.
+ */
+async function refrescarViewport(meta) {
+    const registro = capas[meta.slug];
+
+    if (!registro.activa) {
+        return;
+    }
+
+    if (mapa.getZoom() < zoomMinimo(meta)) {
+        registro.layer?.clearLayers();
+        registro.bboxCargado = null;
+
+        return;
+    }
+
+    // Al desactivar la capa se quita del mapa pero el objeto se conserva:
+    // hay que volver a agregarlo siempre, no sólo cuando se crea.
+    if (!registro.layer) {
+        registro.layer = crearCapaGeojson(meta);
+    }
+
+    if (!mapa.hasLayer(registro.layer)) {
+        registro.layer.addTo(mapa);
+    }
+
+    if (registro.cargando) {
+        registro.reintentar = true;
+
+        return;
+    }
+
+    const bounds = mapa.getBounds().pad(PADDING_VISTA);
+    const bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]
+        .map((valor) => valor.toFixed(5))
+        .join(',');
+
+    if (registro.bboxCargado === bbox) {
+        return;
+    }
+
+    registro.cargando = true;
+    document.getElementById(`spin-${meta.slug}`)?.classList.remove('hidden');
+
+    try {
+        const url = new URL(meta.features_url, window.location.origin);
+        url.searchParams.set('bbox', bbox);
+        url.searchParams.set('limit', String(ELEMENTOS_POR_VISTA));
+
+        const res = await fetch(url, { headers: { Accept: 'application/geo+json' } });
+
+        if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+        }
+
+        const geojson = await res.json();
+
+        if (!registro.activa) {
+            return;
+        }
+
+        registro.layer.clearLayers();
+        registro.layer.addData(geojson);
+        registro.bboxCargado = bbox;
+
+        if (geojson.features.length >= ELEMENTOS_POR_VISTA) {
+            avisar(`«${meta.nombre}»: hay más elementos de los que caben en pantalla. Acerca el zoom para verlos todos.`);
+        }
+    } catch {
+        avisar(`No se pudo cargar la capa «${meta.nombre}».`);
+    } finally {
+        registro.cargando = false;
+        document.getElementById(`spin-${meta.slug}`)?.classList.add('hidden');
+
+        if (registro.reintentar) {
+            registro.reintentar = false;
+            refrescarViewport(meta);
+        }
+    }
+}
+
+let temporizadorVista = null;
+
+mapa.on('moveend zoomend', () => {
+    if (temporizadorVista) {
+        clearTimeout(temporizadorVista);
+    }
+
+    temporizadorVista = setTimeout(() => {
+        Object.values(capas).forEach((registro) => {
+            if (registro.activa && esCapaPorViewport(registro.meta)) {
+                refrescarViewport(registro.meta);
+            }
+        });
+    }, ESPERA_VISTA);
+});
+
 async function activarCapa(meta) {
     const registro = capas[meta.slug];
+    registro.activa = true;
+
+    if (esCapaPorViewport(meta)) {
+        await refrescarViewport(meta);
+
+        return;
+    }
 
     if (registro.layer) {
         if (!mapa.hasLayer(registro.layer)) {
@@ -177,13 +339,7 @@ async function activarCapa(meta) {
     document.getElementById(`spin-${meta.slug}`)?.classList.remove('hidden');
 
     try {
-        const res = await fetch(meta.features_url, { headers: { Accept: 'application/geo+json' } });
-
-        if (!res.ok) {
-            throw new Error('HTTP ' + res.status);
-        }
-
-        const geojson = await res.json();
+        const geojson = await descargarGeojson(meta);
         const layer = L.geoJSON(geojson, {
             style: () => estiloCapa(meta),
             pointToLayer: (feature, latlng) => L.circleMarker(latlng, estiloCapa(meta)),
@@ -197,7 +353,10 @@ async function activarCapa(meta) {
         });
 
         registro.layer = layer;
-        layer.addTo(mapa);
+
+        if (registro.activa) {
+            layer.addTo(mapa);
+        }
     } catch {
         avisar(`No se pudo cargar la capa «${meta.nombre}».`);
     } finally {
@@ -208,6 +367,12 @@ async function activarCapa(meta) {
 
 function desactivarCapa(meta) {
     const registro = capas[meta.slug];
+    registro.activa = false;
+
+    if (esCapaPorViewport(meta)) {
+        registro.layer?.clearLayers();
+        registro.bboxCargado = null;
+    }
 
     if (registro.layer && mapa.hasLayer(registro.layer)) {
         mapa.removeLayer(registro.layer);
@@ -219,6 +384,12 @@ async function centrarCapa(meta) {
 
     if (!registro.layer) {
         await activarCapa(meta);
+    }
+
+    if (esCapaPorViewport(meta)) {
+        mapa.setView(CENTRO_MICH, Math.max(zoomMinimo(meta), ZOOM_INICIAL));
+
+        return;
     }
 
     if (registro.layer) {
@@ -260,6 +431,9 @@ async function enviarIdentify(lat, lon) {
     const panel = document.getElementById('panel-info');
     const cuerpo = document.getElementById('panel-info-cuerpo');
     const coords = document.getElementById('panel-info-coords');
+    const capasSeleccionadas = Object.values(capas)
+        .filter((registro) => registro.activa)
+        .map((registro) => registro.meta.slug);
 
     panel.classList.remove('hidden');
     cuerpo.innerHTML = '<p class="text-sm text-slate-400">Consultando…</p>';
@@ -269,7 +443,7 @@ async function enviarIdentify(lat, lon) {
         const res = await fetch('/api/identify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify({ lat, lon, zoom: mapa.getZoom() }),
+            body: JSON.stringify({ lat, lon, zoom: mapa.getZoom(), layers: capasSeleccionadas }),
         });
 
         if (!res.ok) {

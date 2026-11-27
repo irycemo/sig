@@ -21,13 +21,17 @@ class Capa extends Model
         'descripcion',
         'orden',
         'visible_por_defecto',
+        'carga_por_viewport',
+        'zoom_minimo',
     ];
 
     protected function casts(): array
     {
         return [
             'visible_por_defecto' => 'boolean',
+            'carga_por_viewport' => 'boolean',
             'orden' => 'integer',
+            'zoom_minimo' => 'integer',
         ];
     }
 

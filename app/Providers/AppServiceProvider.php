@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Models\Capa;
 use App\Models\Feature;
+use App\Models\User;
 use App\Policies\CapaPolicy;
 use App\Policies\FeaturePolicy;
+use App\Policies\UserPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::policy(Capa::class, CapaPolicy::class);
         Gate::policy(Feature::class, FeaturePolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
 
         RateLimiter::for('api', function (Request $request): Limit {
             return Limit::perMinute(120)->by($request->ip());
